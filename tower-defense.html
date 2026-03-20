@@ -1,0 +1,2118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>横屏塔防游戏</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: Arial, sans-serif;
+        }
+        canvas {
+            background-color: #f0f0f0;
+            border: 2px solid #000;
+            max-width: 100%;
+            height: auto;
+        }
+        .game-info {
+            color: white;
+            margin-top: 10px;
+            font-size: 16px;
+        }
+        button {
+            margin-top: 10px;
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div style="position: relative; width: 1920px; max-width: 100%;">
+        <div style="position: absolute; top: 10px; left: 10px; z-index: 100;">
+            <button id="menu-btn" style="padding: 10px 20px; font-size: 16px; background-color: #333; color: white; border: none; border-radius: 5px; cursor: pointer; margin-right: 10px;">主菜单</button>
+            <button id="pause-btn" style="padding: 10px 20px; font-size: 16px; background-color: #333; color: white; border: none; border-radius: 5px; cursor: pointer;">暂停</button>
+        </div>
+        <canvas id="gameCanvas" width="1920" height="750"></canvas>
+    </div>
+    <div class="game-info">
+        <div id="wave-info">波次: 1/10</div>
+        <div id="enemy-info">剩余敌人: 3</div>
+        <div id="base-info">基地生命: 10</div>
+        <div id="gold-info">金币: 150</div>
+    </div>
+    
+    <!-- 主菜单界面 -->
+    <div id="main-menu" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.8); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 2000;">
+        <h1 style="color: white; font-size: 48px; margin-bottom: 40px;">主菜单</h1>
+        <div style="display: flex; flex-direction: column; gap: 20px;">
+            <button id="restart-menu-btn" style="padding: 20px 40px; font-size: 24px; background-color: #4CAF50; color: white; border: none; border-radius: 10px; cursor: pointer;">重新开始</button>
+            <div style="color: white; font-size: 18px; display: flex; align-items: center; gap: 10px;">
+                <span>音量:</span>
+                <input type="range" id="volume-slider" min="0" max="100" value="80" style="width: 200px;">
+            </div>
+            <button id="resume-btn" style="padding: 20px 40px; font-size: 24px; background-color: #2196F3; color: white; border: none; border-radius: 10px; cursor: pointer;">继续游戏</button>
+        </div>
+    </div>
+    <div style="display: flex; gap: 10px; margin-top: 10px;">
+        <button id="restart-btn">重新开始</button>
+        <button id="next-wave-btn">提前开启下一回合</button>
+    </div>
+    <div style="position: absolute; top: 20px; right: 20px; display: flex; gap: 10px;">
+        <button id="lightning-btn" style="padding: 10px; font-size: 16px; background-color: #ffeb3b; color: #000; border: none; border-radius: 5px; cursor: pointer;">⚡ 雷电 (50)</button>
+        <button id="freeze-btn" style="padding: 10px; font-size: 16px; background-color: #2196f3; color: #fff; border: none; border-radius: 5px; cursor: pointer;">❄️ 冰冻 (30)</button>
+    </div>
+    
+    <!-- 难度选择界面 -->
+    <div id="difficulty-menu" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.8); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000;">
+        <h1 style="color: white; font-size: 48px; margin-bottom: 40px;">塔防游戏</h1>
+        <div style="display: flex; gap: 20px;">
+            <button id="easy-btn" style="padding: 20px 40px; font-size: 24px; background-color: #4CAF50; color: white; border: none; border-radius: 10px; cursor: pointer;">简单</button>
+            <button id="normal-btn" style="padding: 20px 40px; font-size: 24px; background-color: #2196F3; color: white; border: none; border-radius: 10px; cursor: pointer;">普通</button>
+            <button id="hard-btn" style="padding: 20px 40px; font-size: 24px; background-color: #f44336; color: white; border: none; border-radius: 10px; cursor: pointer;">困难</button>
+        </div>
+    </div>
+    
+    <!-- 统计面板 -->
+    <div class="game-stats" style="margin-top: 20px; padding: 10px; background-color: #333; color: white; border-radius: 5px; display: flex; gap: 20px;">
+        <div id="total-kills">总杀敌数: 0</div>
+        <div id="total-towers">总建造塔数: 0</div>
+        <div id="current-wave-enemies">当前波次剩余: 0</div>
+        <div id="game-time">游戏时间: 0s</div>
+    </div>
+
+    <script>
+        // 游戏常量
+        const CANVAS_WIDTH = 1920;
+        const CANVAS_HEIGHT = 750;
+        const ROAD_HEIGHT = 30;
+        const BASE_X = 1920;
+        const BASE_SIZE = 50;
+        
+        // 路径点定义 - 下方路径
+        const LOWER_PATH_POINTS = [
+            { x: 0, y: 375 },
+            { x: 400, y: 375 },
+            { x: 800, y: 375 },
+            { x: 1600, y: 375 },
+            { x: 1920, y: 375 }
+        ];
+        
+        // 路径点定义 - 上方路径
+        const UPPER_PATH_POINTS = [
+            { x: 0, y: 200 },
+            { x: 400, y: 200 },
+            { x: 800, y: 200 },
+            { x: 1200, y: 375 },
+            { x: 1600, y: 200 },
+            { x: 1920, y: 200 }
+        ];
+        
+        // 分叉路定义 - 下方路径
+        const LOWER_BRANCH_PATH = [
+            { x: 800, y: 375 },
+            { x: 1200, y: 550 },
+            { x: 1600, y: 375 }
+        ];
+        
+        // 分叉路定义 - 上方路径
+        const UPPER_BRANCH_PATH = [
+            { x: 800, y: 200 },
+            { x: 1200, y: 375 },
+            { x: 1600, y: 200 }
+        ];
+        
+        // 金矿路径 - 盗窃者专用
+        const GOLD_MINE_PATH_UPPER = [
+            { x: 1200, y: 375 }, // 上方金矿入口
+            { x: 1600, y: 100 } // 上方金矿位置
+        ];
+        
+        const GOLD_MINE_PATH_LOWER = [
+            { x: 1200, y: 550 }, // 下方金矿入口
+            { x: 1600, y: 550 } // 下方金矿位置
+        ];
+        // 塔相关常量
+        const TOWER_COST = 50;
+        const SLOW_TOWER_COST = 80;
+        const CANNON_TOWER_COST = 120;
+        const KILL_REWARD = 20;
+        const TOWER_RANGE = 200;
+        const SLOW_TOWER_RANGE = 200;
+        const CANNON_TOWER_RANGE = 180;
+        const TOWER_DAMAGE = 1;
+        const CANNON_TOWER_DAMAGE = 2;
+        const TOWER_COOLDOWN = 1000; // 毫秒
+        const SLOW_TOWER_COOLDOWN = 1000;
+        const CANNON_TOWER_COOLDOWN = 2000;
+        const SLOW_DURATION = 2000; // 减速持续时间
+        const SLOW_PERCENTAGE = 0.5; // 减速50%
+        const CANNON_RANGE = 50; // 炮塔范围伤害半径
+
+        // 敌人相关常量
+        const ENEMY_SPEED = 1; // 普通敌人移动速度
+        const FAST_ENEMY_SPEED = 4; // 快速怪移动速度
+        const TANK_ENEMY_SPEED = 1; // 厚皮怪移动速度
+        const SPLIT_ENEMY_SPEED = 1.5; // 分裂怪移动速度
+        const MINI_ENEMY_SPEED = 1.5; // 分裂出的小怪移动速度
+        
+        const ENEMY_HEALTH = 5; // 普通敌人血量
+        const FAST_ENEMY_HEALTH = 3; // 快速怪血量
+        const TANK_ENEMY_HEALTH = 10; // 厚皮怪血量
+        const SPLIT_ENEMY_HEALTH = 5; // 分裂怪血量
+        const MINI_ENEMY_HEALTH = 2; // 分裂出的小怪血量
+        
+        const ENEMY_RADIUS = 15;
+        const WAVE_COUNT = 10;
+        const WAVE_ENEMIES = [3, 4, 5, 6, 7, 8, 9, 10, 12, 15];
+        const COUNTDOWN_TIME = 30000; // 30秒
+        const WAVE_INTERVAL_TIME = 40000; // 每回合间隔40秒
+        const ENEMY_SPAWN_INTERVAL = 500; // 0.5秒
+
+        // 游戏状态
+        let canvas, ctx;
+        let towers = [];
+        let enemies = [];
+        let bullets = [];
+        let spawnPoints = [];
+        let currentWave = 0;
+        let enemiesRemaining = 0;
+        let baseHealth = 10;
+        let gold = 150;
+        let gameState = 'playing'; // playing, victory, gameOver
+        let isPaused = false; // 游戏是否暂停
+        let waveStartTime = 0;
+        let countdown = COUNTDOWN_TIME;
+        let lastEnemySpawn = 0;
+        let enemiesSpawned = 0;
+        let mouseX = 0;
+        let mouseY = 0;
+        let hoveredTower = -1; // 当前悬停的塔索引
+        let hoveredPosition = -1; // 当前悬停的建造位置索引
+        let selectedTower = -1; // 当前选中的塔索引
+        let selectedPosition = -1; // 当前选中的建造位置索引
+        let hoveredBuildOption = -1; // 当前悬停的建造选项索引
+        let roadPattern = null; // 道路图案
+        let currentPath = 'upper'; // 当前波次敌人走的路径：'upper' 或 'lower'
+        
+        // 金矿脉系统
+        let mines = [
+            {
+                x: 1600,
+                y: 100,
+                width: 60,
+                height: 60,
+                activated: false,
+                remainingWaves: 0,
+                goldPerWave: 150,
+                storedGold: 0,
+                showMenu: false,
+                showDetails: false,
+                lastStealTime: {} // 记录每个敌人的最后偷取时间
+            },
+            {
+                x: 1600,
+                y: 550,
+                width: 60,
+                height: 60,
+                activated: false,
+                remainingWaves: 0,
+                goldPerWave: 150,
+                storedGold: 0,
+                showMenu: false,
+                showDetails: false,
+                lastStealTime: {}
+            }
+        ];
+        let hoveredMine = false; // 当前是否悬停在金矿脉上
+        
+        // 技能相关
+        let lightningCooldown = 0;
+        let freezeCooldown = 0;
+        const SKILL_COOLDOWN = 10000; // 技能冷却时间10秒
+        const LIGHTNING_COST = 50; // 雷电技能消耗
+        const FREEZE_COST = 30; // 冰冻技能消耗
+        
+        // 难度相关
+        let difficulty = 'normal'; // easy, normal, hard
+        let healthMultiplier = 1.0;
+        let spawnIntervalMultiplier = 1.0;
+        let enemyCountMultiplier = 1.0;
+        
+        // 统计相关
+        let totalKills = 0;
+        let totalTowers = 0;
+        let gameStartTime = 0;
+        let gameTime = 0;
+        
+        // 波次设计
+        const WAVE_DESIGNS = [
+            // 第1波
+            [{type: 'normal', count: 3}],
+            // 第2波
+            [{type: 'normal', count: 4}, {type: 'thief', count: 1}],
+            // 第3波
+            [{type: 'normal', count: 5}, {type: 'thief', count: 1}],
+            // 第4波
+            [{type: 'normal', count: 6}, {type: 'thief', count: 2}],
+            // 第5波
+            [{type: 'normal', count: 5}, {type: 'fast', count: 2}, {type: 'tank', count: 1}, {type: 'thief', count: 1}],
+            // 第6波
+            [{type: 'normal', count: 6}, {type: 'fast', count: 3}, {type: 'split', count: 1}, {type: 'thief', count: 2}],
+            // 第7波
+            [{type: 'normal', count: 7}, {type: 'tank', count: 2}, {type: 'split', count: 1}, {type: 'thief', count: 2}],
+            // 第8波
+            [{type: 'normal', count: 8}, {type: 'fast', count: 4}, {type: 'tank', count: 2}, {type: 'thief', count: 3}],
+            // 第9波
+            [{type: 'normal', count: 10}, {type: 'fast', count: 3}, {type: 'tank', count: 2}, {type: 'split', count: 2}, {type: 'thief', count: 3}],
+            // 第10波
+            [{type: 'normal', count: 12}, {type: 'fast', count: 5}, {type: 'tank', count: 3}, {type: 'split', count: 3}, {type: 'thief', count: 4}]
+        ];
+
+        // 放置位置
+        let towerPositions = [];
+        
+        // 生成防御塔放置位置
+        function generateTowerPositions() {
+            towerPositions = [];
+            let positionNumber = 1;
+            
+            // 第一部分：0-400段，路径为水平
+            for (let i = 0; i < 3; i++) {
+                const x = 100 + i * 150;
+                towerPositions.push({ x, y: 315, occupied: false, type: 'tower', number: `上${positionNumber}` }); // 上
+                towerPositions.push({ x, y: 435, occupied: false, type: 'tower', number: `下${positionNumber}` }); // 下
+                positionNumber++;
+            }
+            
+            // 第二部分：400-800段，路径为水平
+            for (let i = 3; i < 6; i++) {
+                const x = 100 + i * 150;
+                towerPositions.push({ x, y: 315, occupied: false, type: 'tower', number: `上${positionNumber}` }); // 上
+                towerPositions.push({ x, y: 435, occupied: false, type: 'tower', number: `下${positionNumber}` }); // 下
+                positionNumber++;
+            }
+            
+            // 第三部分：800-1200段，分叉路
+            // 上路附近的塔位
+            for (let i = 6; i < 8; i++) {
+                const x = 100 + i * 150;
+                towerPositions.push({ x, y: 150, occupied: false, type: 'tower', number: `上${positionNumber}` }); // 上上路
+                towerPositions.push({ x, y: 250, occupied: false, type: 'tower', number: `中${positionNumber}` }); // 上
+            }
+            // 下路附近的塔位
+            for (let i = 6; i < 8; i++) {
+                const x = 100 + i * 150;
+                towerPositions.push({ x, y: 450, occupied: false, type: 'tower', number: `中${positionNumber}` }); // 下
+                towerPositions.push({ x, y: 600, occupied: false, type: 'tower', number: `下${positionNumber}` }); // 下下路
+                positionNumber++;
+            }
+            
+            // 第四部分：1200-1600段
+            for (let i = 8; i < 10; i++) {
+                const x = 100 + i * 150;
+                towerPositions.push({ x, y: 150, occupied: false, type: 'tower', number: `上${positionNumber}` }); // 上
+                towerPositions.push({ x, y: 600, occupied: false, type: 'tower', number: `下${positionNumber}` }); // 下
+                positionNumber++;
+            }
+            
+            // 第五部分：1600-1920段
+            for (let i = 10; i < 12; i++) {
+                const x = 1550 + (i - 10) * 150;
+                towerPositions.push({ x, y: 315, occupied: false, type: 'tower', number: `上${positionNumber}` }); // 上
+                towerPositions.push({ x, y: 435, occupied: false, type: 'tower', number: `下${positionNumber}` }); // 下
+                positionNumber++;
+            }
+            
+
+        }
+
+        // 塔类
+        class Tower {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.lastAttackTime = 0;
+                this.range = TOWER_RANGE;
+                this.damage = TOWER_DAMAGE;
+                this.cooldown = TOWER_COOLDOWN * 0.8; // 增加攻击速度
+                this.level = 1;
+                this.positionIndex = -1; // 记录塔在towerPositions中的索引
+                this.type = 'arrow'; // 箭塔类型
+                this.totalCost = TOWER_COST; // 总消费（包含升级费用）
+            }
+
+            draw(showRange = false) {
+                // 绘制箭塔图标
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🏹', this.x, this.y);
+                
+                // 显示等级
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(`Lv${this.level}`, this.x, this.y - 20);
+
+                // 绘制攻击范围（仅在需要时显示）
+                if (showRange) {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(0, 255, 0, 0.2)';
+                    ctx.fill();
+                }
+            }
+
+            update() {
+                const now = Date.now();
+                if (now - this.lastAttackTime >= this.cooldown) {
+                    this.attack();
+                }
+            }
+
+            attack() {
+                let target = null;
+                let minDistance = Infinity;
+
+                // 寻找射程内最近的敌人
+                for (const enemy of enemies) {
+                    const distance = Math.sqrt(
+                        Math.pow(enemy.x - this.x, 2) + Math.pow(enemy.y - this.y, 2)
+                    );
+                    if (distance <= this.range && distance < minDistance) {
+                        minDistance = distance;
+                        target = enemy;
+                    }
+                }
+
+                if (target) {
+                    // 创建子弹
+                    bullets.push(new Bullet(this.x, this.y, target));
+                    this.lastAttackTime = Date.now();
+                    
+                    // 绘制攻击效果
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y);
+                    ctx.lineTo(target.x, target.y);
+                    ctx.strokeStyle = '#00ff00';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+            }
+
+            upgrade() {
+                if (this.level < 3) { // 最多升级到3级
+                    let upgradeCost;
+                    if (this.level === 1) {
+                        upgradeCost = Math.round(TOWER_COST * 1.5);
+                    } else if (this.level === 2) {
+                        upgradeCost = Math.round(TOWER_COST * 2.0);
+                    }
+                    
+                    if (gold >= upgradeCost) {
+                        this.level++;
+                        this.cooldown *= 0.8; // 每升一级增加攻击速度
+                        this.range += 20; // 每升一级增加射程
+                        this.totalCost += upgradeCost;
+                        gold -= upgradeCost;
+                        updateUI();
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        // 放空塔类
+        class AntiAirTower {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.lastAttackTime = 0;
+                this.range = 250; // 放空塔射程更远
+                this.damage = 2; // 放空塔伤害更高
+                this.cooldown = TOWER_COOLDOWN * 1.2; // 放空塔攻击速度较慢
+                this.level = 1;
+                this.positionIndex = -1; // 记录塔在towerPositions中的索引
+                this.type = 'anti-air'; // 放空塔类型
+                this.totalCost = 80; // 总消费（包含升级费用）
+            }
+
+            draw(showRange = false) {
+                // 绘制放空塔图标
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🔫', this.x, this.y);
+                
+                // 显示等级
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(`Lv${this.level}`, this.x, this.y - 20);
+
+                // 绘制攻击范围（仅在需要时显示）
+                if (showRange) {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(156, 39, 176, 0.2)';
+                    ctx.fill();
+                }
+            }
+
+            update() {
+                const now = Date.now();
+                if (now - this.lastAttackTime >= this.cooldown) {
+                    this.attack();
+                }
+            }
+
+            attack() {
+                let target = null;
+                let minDistance = Infinity;
+
+                // 寻找射程内最近的敌人
+                for (const enemy of enemies) {
+                    const distance = Math.sqrt(
+                        Math.pow(enemy.x - this.x, 2) + Math.pow(enemy.y - this.y, 2)
+                    );
+                    if (distance <= this.range && distance < minDistance) {
+                        minDistance = distance;
+                        target = enemy;
+                    }
+                }
+
+                if (target) {
+                    // 创建子弹
+                    bullets.push(new Bullet(this.x, this.y, target));
+                    this.lastAttackTime = Date.now();
+                    
+                    // 绘制攻击效果
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y);
+                    ctx.lineTo(target.x, target.y);
+                    ctx.strokeStyle = '#ff00ff';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+            }
+
+            upgrade() {
+                if (this.level < 3) { // 最多升级到3级
+                    let upgradeCost;
+                    if (this.level === 1) {
+                        upgradeCost = Math.round(80 * 1.5);
+                    } else if (this.level === 2) {
+                        upgradeCost = Math.round(80 * 2.0);
+                    }
+                    
+                    if (gold >= upgradeCost) {
+                        this.level++;
+                        this.cooldown *= 0.9; // 每升一级增加攻击速度
+                        this.range += 30; // 每升一级增加射程
+                        this.damage += 1; // 每升一级增加伤害
+                        this.totalCost += upgradeCost;
+                        gold -= upgradeCost;
+                        updateUI();
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        // 减速塔类
+        class SlowTower {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.lastAttackTime = 0;
+                this.range = SLOW_TOWER_RANGE;
+                this.cooldown = SLOW_TOWER_COOLDOWN;
+                this.level = 1;
+                this.positionIndex = -1;
+                this.type = 'slow';
+                this.totalCost = SLOW_TOWER_COST; // 总消费（包含升级费用）
+            }
+
+            draw(showRange = false) {
+                // 绘制减速塔图标
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('❄️', this.x, this.y);
+                
+                // 显示等级
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(`Lv${this.level}`, this.x, this.y - 20);
+
+                // 绘制攻击范围（仅在需要时显示）
+                if (showRange) {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(0, 255, 255, 0.2)';
+                    ctx.fill();
+                }
+            }
+
+            update() {
+                const now = Date.now();
+                if (now - this.lastAttackTime >= this.cooldown) {
+                    this.attack();
+                }
+            }
+
+            attack() {
+                let target = null;
+                let minDistance = Infinity;
+
+                // 寻找射程内最近的敌人
+                for (const enemy of enemies) {
+                    const distance = Math.sqrt(
+                        Math.pow(enemy.x - this.x, 2) + Math.pow(enemy.y - this.y, 2)
+                    );
+                    if (distance <= this.range && distance < minDistance) {
+                        minDistance = distance;
+                        target = enemy;
+                    }
+                }
+
+                if (target) {
+                    // 减速敌人
+                    target.slow();
+                    this.lastAttackTime = Date.now();
+                    
+                    // 绘制攻击效果
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y);
+                    ctx.lineTo(target.x, target.y);
+                    ctx.strokeStyle = '#00ffff';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+            }
+
+            upgrade() {
+                if (this.level < 3) {
+                    let upgradeCost;
+                    if (this.level === 1) {
+                        upgradeCost = Math.round(SLOW_TOWER_COST * 1.5);
+                    } else if (this.level === 2) {
+                        upgradeCost = Math.round(SLOW_TOWER_COST * 2.0);
+                    }
+                    
+                    if (gold >= upgradeCost) {
+                        this.level++;
+                        this.cooldown *= 0.8; // 每升一级减少冷却时间
+                        this.range += 20; // 每升一级增加射程
+                        this.totalCost += upgradeCost;
+                        gold -= upgradeCost;
+                        updateUI();
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        // 炮塔类
+        class CannonTower {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.lastAttackTime = 0;
+                this.range = CANNON_TOWER_RANGE;
+                this.damage = CANNON_TOWER_DAMAGE;
+                this.cooldown = CANNON_TOWER_COOLDOWN;
+                this.level = 1;
+                this.positionIndex = -1;
+                this.type = 'cannon';
+                this.totalCost = CANNON_TOWER_COST; // 总消费（包含升级费用）
+            }
+
+            draw(showRange = false) {
+                // 绘制炮塔图标
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('💥', this.x, this.y);
+                
+                // 显示等级
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(`Lv${this.level}`, this.x, this.y - 20);
+
+                // 绘制攻击范围（仅在需要时显示）
+                if (showRange) {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255, 165, 0, 0.2)';
+                    ctx.fill();
+                }
+            }
+
+            update() {
+                const now = Date.now();
+                if (now - this.lastAttackTime >= this.cooldown) {
+                    this.attack();
+                }
+            }
+
+            attack() {
+                let target = null;
+                let minDistance = Infinity;
+
+                // 寻找射程内最近的敌人
+                for (const enemy of enemies) {
+                    const distance = Math.sqrt(
+                        Math.pow(enemy.x - this.x, 2) + Math.pow(enemy.y - this.y, 2)
+                    );
+                    if (distance <= this.range && distance < minDistance) {
+                        minDistance = distance;
+                        target = enemy;
+                    }
+                }
+
+                if (target) {
+                    // 对范围内所有敌人造成伤害
+                    for (const enemy of enemies) {
+                        const distance = Math.sqrt(
+                            Math.pow(enemy.x - target.x, 2) + Math.pow(enemy.y - target.y, 2)
+                        );
+                        if (distance <= CANNON_RANGE) {
+                            enemy.health -= this.damage;
+                        }
+                    }
+                    
+                    this.lastAttackTime = Date.now();
+                    
+                    // 绘制攻击效果
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y);
+                    ctx.lineTo(target.x, target.y);
+                    ctx.strokeStyle = '#ff8c00';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    
+                    // 绘制爆炸效果
+                    ctx.beginPath();
+                    ctx.arc(target.x, target.y, CANNON_RANGE, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255, 165, 0, 0.3)';
+                    ctx.fill();
+                }
+            }
+
+            upgrade() {
+                if (this.level < 3) {
+                    let upgradeCost;
+                    if (this.level === 1) {
+                        upgradeCost = Math.round(CANNON_TOWER_COST * 1.5);
+                    } else if (this.level === 2) {
+                        upgradeCost = Math.round(CANNON_TOWER_COST * 2.0);
+                    }
+                    
+                    if (gold >= upgradeCost) {
+                        this.level++;
+                        this.cooldown *= 0.9; // 每升一级减少冷却时间
+                        this.range += 20; // 每升一级增加射程
+                        this.damage += 1; // 每升一级增加伤害
+                        this.totalCost += upgradeCost;
+                        gold -= upgradeCost;
+                        updateUI();
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        // 敌人类
+        class Enemy {
+            constructor(type = 'normal', targetBase = 'lower', spawnPoint = 'lower') {
+                this.type = type;
+                this.isFrozen = false;
+                this.freezeTime = 0;
+                this.isSlowed = false;
+                this.slowTime = 0;
+                this.targetBase = targetBase;
+                this.spawnPoint = spawnPoint;
+                this.pathIndex = 0;
+                
+                // 构建完整路径
+                if (this.type === 'thief') {
+                    // 盗窃者前期走正常路线，到金矿入口时转向
+                    if (spawnPoint === 'upper') {
+                        // 上方出生点：先走到x1200y375，然后进入金矿
+                        const normalPath = UPPER_PATH_POINTS.slice(0, 4); // 走到x1200y375
+                        this.path = [...normalPath, ...GOLD_MINE_PATH_UPPER];
+                    } else {
+                        // 下方出生点：先走到x1200y550，然后进入金矿
+                        const normalPath = [...LOWER_PATH_POINTS.slice(0, 3), ...LOWER_BRANCH_PATH.slice(1, 2)]; // 走到x1200y550
+                        this.path = [...normalPath, ...GOLD_MINE_PATH_LOWER];
+                    }
+                } else {
+                    // 普通敌人使用原始路径
+                    if (spawnPoint === 'upper') {
+                        // 上方出生点，直接进入上方基地
+                        this.path = UPPER_PATH_POINTS;
+                    } else {
+                        // 下方出生点
+                        if (targetBase === 'upper') {
+                            // 进入上方基地
+                            this.path = [...LOWER_PATH_POINTS.slice(0, 3), ...UPPER_BRANCH_PATH.slice(1), { x: 1920, y: 200 }];
+                        } else {
+                            // 进入下方基地
+                            this.path = [...LOWER_PATH_POINTS.slice(0, 3), ...LOWER_BRANCH_PATH.slice(1), { x: 1920, y: 375 }];
+                        }
+                    }
+                }
+                
+                // 初始位置
+                this.x = this.path[0].x;
+                this.y = this.path[0].y;
+                this.targetIndex = 1;
+                
+                // 根据类型设置属性
+                let baseHealth;
+                switch (type) {
+                    case 'fast':
+                        baseHealth = FAST_ENEMY_HEALTH;
+                        this.speed = FAST_ENEMY_SPEED;
+                        break;
+                    case 'tank':
+                        baseHealth = TANK_ENEMY_HEALTH;
+                        this.speed = TANK_ENEMY_SPEED;
+                        break;
+                    case 'split':
+                        baseHealth = SPLIT_ENEMY_HEALTH;
+                        this.speed = SPLIT_ENEMY_SPEED;
+                        break;
+                    case 'mini':
+                        baseHealth = MINI_ENEMY_HEALTH;
+                        this.speed = MINI_ENEMY_SPEED;
+                        break;
+                    case 'thief':
+                        baseHealth = ENEMY_HEALTH; // 盗窃者血量与普通敌人相同
+                        this.speed = FAST_ENEMY_SPEED * 0.5; // 盗窃者速度为快速敌人的一半
+                        break;
+                    default: // normal
+                        baseHealth = ENEMY_HEALTH;
+                        this.speed = ENEMY_SPEED;
+                }
+                
+                // 根据难度调整血量
+                this.health = Math.round(baseHealth * healthMultiplier);
+                this.maxHealth = this.health;
+                this.radius = ENEMY_RADIUS;
+                this.originalSpeed = this.speed;
+            }
+
+            draw() {
+                // 为不同类型的敌人设置不同的颜色
+                switch (this.type) {
+                    case 'fast':
+                        ctx.fillStyle = '#ffff00'; // 快速怪为黄色
+                        break;
+                    case 'tank':
+                        ctx.fillStyle = '#9C27B0'; // 厚皮怪为紫色
+                        break;
+                    case 'split':
+                        ctx.fillStyle = '#4CAF50'; // 分裂怪为绿色
+                        break;
+                    case 'mini':
+                        ctx.fillStyle = '#8BC34A'; // 小怪为浅绿色
+                        break;
+                    case 'thief':
+                        ctx.fillStyle = '#ffff00'; // 盗窃者为黄色
+                        break;
+                    default:
+                        ctx.fillStyle = '#ff0000'; // 普通怪为红色
+                }
+                
+                // 绘制敌人
+                if (this.type === 'thief') {
+                    // 盗窃者绘制为黄色方块
+                    ctx.fillRect(this.x - this.radius, this.y - this.radius, this.radius * 2, this.radius * 2);
+                } else {
+                    // 其他敌人绘制为圆形小球
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // 绘制血条
+                const barWidth = 20;
+                const barHeight = 4;
+                const barX = this.x - barWidth / 2;
+                const barY = this.y - this.radius - 10;
+                
+                // 血条背景
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(barX, barY, barWidth, barHeight);
+                
+                // 血条
+                const healthPercentage = this.health / this.maxHealth;
+                ctx.fillStyle = '#00ff00';
+                ctx.fillRect(barX, barY, barWidth * healthPercentage, barHeight);
+                
+                // 绘制减速效果
+                if (this.isSlowed) {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#00ffff';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+                
+                // 绘制冰冻效果
+                if (this.isFrozen) {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius + 8, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#00aaff';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
+            }
+
+            update() {
+                const now = Date.now();
+                
+                // 处理冰冻效果
+                if (this.isFrozen) {
+                    if (now - this.freezeTime >= 3000) { // 3秒
+                        this.isFrozen = false;
+                    } else {
+                        return false; // 冰冻时不移动
+                    }
+                }
+                
+                // 处理减速效果
+                if (this.isSlowed) {
+                    if (now - this.slowTime >= SLOW_DURATION) {
+                        this.isSlowed = false;
+                        this.speed = this.originalSpeed;
+                    }
+                }
+                
+                // 线性插值移动到下一个路径点
+                if (this.targetIndex < this.path.length) {
+                    const target = this.path[this.targetIndex];
+                    const dx = target.x - this.x;
+                    const dy = target.y - this.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance <= this.speed) {
+                        // 到达当前目标点，移动到下一个目标点
+                        this.x = target.x;
+                        this.y = target.y;
+                        
+                        // 检查是否到达金矿位置（盗窃者专用）
+                        if (this.type === 'thief') {
+                            for (let j = 0; j < mines.length; j++) {
+                                const mine = mines[j];
+                                if (Math.abs(this.x - mine.x) < 50 && Math.abs(this.y - mine.y) < 50) {
+                                    // 盗窃者到达金矿，偷取10%矿金
+                                    if (mine.activated && mine.storedGold > 0) {
+                                        const stealAmount = Math.round(mine.storedGold * 0.1);
+                                        mine.storedGold = Math.max(0, mine.storedGold - stealAmount);
+                                        // 矿金不为0时，金矿保持激活状态
+                                    }
+                                    // 盗窃者完成任务后死亡
+                                    return true;
+                                }
+                            }
+                        }
+                        
+                        this.targetIndex++;
+                    } else {
+                        // 向目标点移动
+                        const moveX = (dx / distance) * this.speed;
+                        const moveY = (dy / distance) * this.speed;
+                        this.x += moveX;
+                        this.y += moveY;
+                    }
+                } else {
+                    // 到达基地
+                    baseHealth--;
+                    return true; // 敌人到达基地，需要移除
+                }
+
+                // 检查是否死亡
+                if (this.health <= 0) {
+                    gold += KILL_REWARD;
+                    enemiesRemaining--;
+                    
+                    // 分裂怪死亡时生成两个小怪，从其死亡位置出现
+                    if (this.type === 'split') {
+                        const mini1 = new Enemy('mini', this.targetBase, this.spawnPoint);
+                        mini1.x = this.x;
+                        mini1.y = this.y;
+                        // 找到当前位置在路径中的索引，设置小怪的路径点
+                        for (let i = 0; i < mini1.path.length; i++) {
+                            const pathPoint = mini1.path[i];
+                            const dist = Math.sqrt(Math.pow(pathPoint.x - this.x, 2) + Math.pow(pathPoint.y - this.y, 2));
+                            if (dist < 50) {
+                                mini1.targetIndex = i + 1;
+                                break;
+                            }
+                        }
+                        enemies.push(mini1);
+                        
+                        const mini2 = new Enemy('mini', this.targetBase, this.spawnPoint);
+                        mini2.x = this.x;
+                        mini2.y = this.y;
+                        // 找到当前位置在路径中的索引，设置小怪的路径点
+                        for (let i = 0; i < mini2.path.length; i++) {
+                            const pathPoint = mini2.path[i];
+                            const dist = Math.sqrt(Math.pow(pathPoint.x - this.x, 2) + Math.pow(pathPoint.y - this.y, 2));
+                            if (dist < 50) {
+                                mini2.targetIndex = i + 1;
+                                break;
+                            }
+                        }
+                        enemies.push(mini2);
+                        
+                        enemiesRemaining += 2;
+                    }
+                    
+                    return true; // 敌人死亡，需要移除
+                }
+
+                return false;
+            }
+
+            slow() {
+                if (!this.isSlowed) {
+                    this.isSlowed = true;
+                    this.speed = this.originalSpeed * (1 - SLOW_PERCENTAGE);
+                    this.slowTime = Date.now();
+                }
+            }
+
+            freeze() {
+                this.isFrozen = true;
+                this.freezeTime = Date.now();
+            }
+        }
+
+        // 子弹类
+        class Bullet {
+            constructor(x, y, target) {
+                this.x = x;
+                this.y = y;
+                this.target = target;
+                this.speed = 8;
+                this.radius = 8; // 增大子弹半径
+                this.damage = 1;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffd700';
+                ctx.fill();
+            }
+
+            update() {
+                if (!this.target || this.target.health <= 0) {
+                    return true; // 目标不存在，移除子弹
+                }
+
+                // 计算子弹移动方向
+                const dx = this.target.x - this.x;
+                const dy = this.target.y - this.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < this.speed) {
+                    // 子弹命中目标
+                    this.target.health -= this.damage;
+                    return true; // 移除子弹
+                }
+
+                // 移动子弹
+                const moveX = (dx / distance) * this.speed;
+                const moveY = (dy / distance) * this.speed;
+                this.x += moveX;
+                this.y += moveY;
+
+                return false;
+            }
+        }
+
+
+
+        // 初始化游戏
+        function initGame() {
+            towers = [];
+            enemies = [];
+            bullets = [];
+            currentWave = 0;
+            // 计算第一波敌人数量
+            let firstWaveEnemies = 0;
+            for (const design of WAVE_DESIGNS[0]) {
+                firstWaveEnemies += Math.round(design.count * enemyCountMultiplier);
+            }
+            // 第4波和第8波敌人数量翻倍
+            if ([3, 7].includes(currentWave)) {
+                firstWaveEnemies *= 2;
+            }
+            enemiesRemaining = firstWaveEnemies;
+            baseHealth = 10;
+            gold = 500;
+            gameState = 'playing';
+            waveStartTime = 0;
+            countdown = COUNTDOWN_TIME;
+            lastEnemySpawn = 0;
+            enemiesSpawned = 0;
+            selectedTower = -1;
+            selectedPosition = -1;
+            hoveredBuildOption = -1;
+            lightningCooldown = 0;
+            freezeCooldown = 0;
+            totalKills = 0;
+            totalTowers = 0;
+            gameStartTime = 0;
+            gameTime = 0;
+
+            // 重置金矿状态
+            mines = [
+                {
+                    x: 1600,
+                    y: 100,
+                    width: 60,
+                    height: 60,
+                    activated: false,
+                    remainingWaves: 0,
+                    goldPerWave: 150,
+                    storedGold: 0,
+                    showMenu: false,
+                    showDetails: false,
+                    lastStealTime: {}
+                },
+                {
+                    x: 1600,
+                    y: 550,
+                    width: 60,
+                    height: 60,
+                    activated: false,
+                    remainingWaves: 0,
+                    goldPerWave: 150,
+                    storedGold: 0,
+                    showMenu: false,
+                    showDetails: false,
+                    lastStealTime: {}
+                }
+            ];
+
+            // 生成放置位置
+            generateTowerPositions();
+
+            updateUI();
+        }
+
+        // 更新UI
+        function updateUI() {
+            document.getElementById('wave-info').textContent = `波次: ${currentWave + 1}/${WAVE_COUNT}`;
+            document.getElementById('enemy-info').textContent = `剩余敌人: ${enemiesRemaining}`;
+            document.getElementById('base-info').textContent = `基地生命: ${baseHealth}`;
+            document.getElementById('gold-info').textContent = `金币: ${gold}`;
+            
+            // 更新统计面板
+            document.getElementById('total-kills').textContent = `总杀敌数: ${totalKills}`;
+            document.getElementById('total-towers').textContent = `总建造塔数: ${totalTowers}`;
+            document.getElementById('current-wave-enemies').textContent = `当前波次剩余: ${enemiesRemaining}`;
+            document.getElementById('game-time').textContent = `游戏时间: ${Math.floor(gameTime / 1000)}s`;
+        }
+
+        // 绘制游戏
+        function drawGame() {
+            // 清空画布
+            ctx.fillStyle = '#f0f0f0';
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            // 绘制道路 - 下方路径
+            ctx.beginPath();
+            ctx.moveTo(LOWER_PATH_POINTS[0].x, LOWER_PATH_POINTS[0].y);
+            for (let i = 1; i < LOWER_PATH_POINTS.length; i++) {
+                ctx.lineTo(LOWER_PATH_POINTS[i].x, LOWER_PATH_POINTS[i].y);
+            }
+            ctx.lineWidth = ROAD_HEIGHT;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            
+            // 绘制道路 - 上方路径
+            ctx.beginPath();
+            ctx.moveTo(UPPER_PATH_POINTS[0].x, UPPER_PATH_POINTS[0].y);
+            for (let i = 1; i < UPPER_PATH_POINTS.length; i++) {
+                ctx.lineTo(UPPER_PATH_POINTS[i].x, UPPER_PATH_POINTS[i].y);
+            }
+            ctx.lineWidth = ROAD_HEIGHT;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            
+            // 绘制分叉路 - 下方路径
+            ctx.beginPath();
+            ctx.moveTo(LOWER_BRANCH_PATH[0].x, LOWER_BRANCH_PATH[0].y);
+            for (let i = 1; i < LOWER_BRANCH_PATH.length; i++) {
+                ctx.lineTo(LOWER_BRANCH_PATH[i].x, LOWER_BRANCH_PATH[i].y);
+            }
+            ctx.lineWidth = ROAD_HEIGHT;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            
+            // 绘制分叉路 - 上方路径
+            ctx.beginPath();
+            ctx.moveTo(UPPER_BRANCH_PATH[0].x, UPPER_BRANCH_PATH[0].y);
+            for (let i = 1; i < UPPER_BRANCH_PATH.length; i++) {
+                ctx.lineTo(UPPER_BRANCH_PATH[i].x, UPPER_BRANCH_PATH[i].y);
+            }
+            ctx.lineWidth = ROAD_HEIGHT;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            
+            // 绘制金矿路径 - 盗窃者专用
+            // 上方金矿路径
+            ctx.beginPath();
+            ctx.moveTo(GOLD_MINE_PATH_UPPER[0].x, GOLD_MINE_PATH_UPPER[0].y);
+            for (let i = 1; i < GOLD_MINE_PATH_UPPER.length; i++) {
+                ctx.lineTo(GOLD_MINE_PATH_UPPER[i].x, GOLD_MINE_PATH_UPPER[i].y);
+            }
+            ctx.lineWidth = ROAD_HEIGHT;
+            ctx.strokeStyle = '#ffffff'; // 白色道路
+            ctx.stroke();
+            
+            // 下方金矿路径
+            ctx.beginPath();
+            ctx.moveTo(GOLD_MINE_PATH_LOWER[0].x, GOLD_MINE_PATH_LOWER[0].y);
+            for (let i = 1; i < GOLD_MINE_PATH_LOWER.length; i++) {
+                ctx.lineTo(GOLD_MINE_PATH_LOWER[i].x, GOLD_MINE_PATH_LOWER[i].y);
+            }
+            ctx.lineWidth = ROAD_HEIGHT;
+            ctx.strokeStyle = '#ffffff'; // 白色道路
+            ctx.stroke();
+
+            // 绘制出生点 - 下方
+            ctx.font = '32px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('👾', LOWER_PATH_POINTS[0].x, LOWER_PATH_POINTS[0].y);
+            
+            // 绘制出生点 - 上方（黄色圆点）
+            ctx.beginPath();
+            ctx.arc(UPPER_PATH_POINTS[0].x, UPPER_PATH_POINTS[0].y, 15, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffff00';
+            ctx.fill();
+            ctx.font = '32px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#000';
+            ctx.fillText('👾', UPPER_PATH_POINTS[0].x, UPPER_PATH_POINTS[0].y);
+
+            // 绘制基地 - 下方
+            ctx.font = '32px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#000';
+            ctx.fillText('🏰', LOWER_PATH_POINTS[LOWER_PATH_POINTS.length - 1].x - BASE_SIZE / 2, LOWER_PATH_POINTS[LOWER_PATH_POINTS.length - 1].y);
+            
+            // 绘制基地 - 上方
+            ctx.font = '32px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#000';
+            ctx.fillText('🏰', UPPER_PATH_POINTS[UPPER_PATH_POINTS.length - 1].x - BASE_SIZE / 2, UPPER_PATH_POINTS[UPPER_PATH_POINTS.length - 1].y);
+
+            // 绘制放置位置
+            for (let i = 0; i < towerPositions.length; i++) {
+                const pos = towerPositions[i];
+                if (!pos.occupied) {
+                    // 防御塔位置 - 40*40px灰色方框
+                    if (pos.type === 'tower') {
+                        ctx.fillStyle = '#888888';
+                        ctx.fillRect(pos.x - 20, pos.y - 20, 40, 40);
+                        // 显示编号
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = '12px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(pos.number, pos.x, pos.y);
+                    }
+                }
+            }
+
+            // 绘制塔
+            for (let i = 0; i < towers.length; i++) {
+                const tower = towers[i];
+                // 悬停或选中时显示攻击范围
+                const showRange = (hoveredTower === i || selectedTower === i);
+                tower.draw(showRange);
+            }
+
+
+
+            // 绘制敌人
+            for (const enemy of enemies) {
+                enemy.draw();
+            }
+
+            // 绘制子弹
+            for (const bullet of bullets) {
+                bullet.draw();
+            }
+
+            // 绘制倒计时
+            if (countdown > 0) {
+                ctx.fillStyle = '#000';
+                ctx.font = '48px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(Math.ceil(countdown / 1000), CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
+                
+                // 显示本波敌人路径提示
+                ctx.font = '24px Arial';
+                ctx.fillText(`本波敌人将走${currentPath === 'upper' ? '上路' : '下路'}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 50);
+            }
+
+            // 绘制塔选择菜单
+            if (selectedTower !== -1 && gameState === 'playing') {
+                const tower = towers[selectedTower];
+                const menuX = tower.x + 50;
+                const menuY = tower.y - 50;
+                
+                // 计算升级费用
+                let upgradeCost = 0;
+                if (tower.level < 3) {
+                    if (tower.level === 1) {
+                        if (tower.type === 'arrow') {
+                            upgradeCost = Math.round(TOWER_COST * 1.5);
+                        } else if (tower.type === 'anti-air') {
+                            upgradeCost = Math.round(80 * 1.5);
+                        } else if (tower.type === 'slow') {
+                            upgradeCost = Math.round(SLOW_TOWER_COST * 1.5);
+                        } else if (tower.type === 'cannon') {
+                            upgradeCost = Math.round(CANNON_TOWER_COST * 1.5);
+                        }
+                    } else if (tower.level === 2) {
+                        if (tower.type === 'arrow') {
+                            upgradeCost = Math.round(TOWER_COST * 2.0);
+                        } else if (tower.type === 'anti-air') {
+                            upgradeCost = Math.round(80 * 2.0);
+                        } else if (tower.type === 'slow') {
+                            upgradeCost = Math.round(SLOW_TOWER_COST * 2.0);
+                        } else if (tower.type === 'cannon') {
+                            upgradeCost = Math.round(CANNON_TOWER_COST * 2.0);
+                        }
+                    }
+                }
+                
+                // 计算卖出价格
+                const sellPrice = Math.round(tower.totalCost * 0.8);
+                
+                // 绘制菜单背景
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                ctx.fillRect(menuX, menuY, 120, 80);
+                
+                // 绘制升级按钮
+                if (tower.level < 3) {
+                    ctx.fillStyle = gold >= upgradeCost ? '#4CAF50' : '#999';
+                    ctx.fillRect(menuX + 10, menuY + 10, 100, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '14px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`升级 (${upgradeCost})`, menuX + 60, menuY + 30);
+                } else {
+                    ctx.fillStyle = '#999';
+                    ctx.fillRect(menuX + 10, menuY + 10, 100, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '14px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`已满级`, menuX + 60, menuY + 30);
+                }
+                
+                // 绘制卖出按钮
+                ctx.fillStyle = '#f44336';
+                ctx.fillRect(menuX + 10, menuY + 50, 100, 30);
+                ctx.fillStyle = '#fff';
+                ctx.fillText(`卖出 (${sellPrice})`, menuX + 60, menuY + 70);
+            }
+
+            // 绘制建造选项菜单
+            if (selectedPosition !== -1 && gameState === 'playing') {
+                const pos = towerPositions[selectedPosition];
+                if (pos.type === 'tower') {
+                    const menuX = pos.x + 30;
+                    const menuY = pos.y - 120;
+                    
+                    // 绘制菜单背景
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                    ctx.fillRect(menuX, menuY, 160, 150);
+                    
+                    // 绘制箭塔选项
+                    ctx.fillStyle = gold >= TOWER_COST ? '#4CAF50' : '#999';
+                    ctx.fillRect(menuX + 10, menuY + 10, 140, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '14px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`箭塔 (${TOWER_COST})`, menuX + 80, menuY + 30);
+                    
+                    // 绘制放空塔选项
+                    ctx.fillStyle = gold >= 80 ? '#9C27B0' : '#999';
+                    ctx.fillRect(menuX + 10, menuY + 50, 140, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.fillText(`放空塔 (80)`, menuX + 80, menuY + 70);
+                    
+                    // 绘制减速塔选项
+                    ctx.fillStyle = gold >= SLOW_TOWER_COST ? '#00bcd4' : '#999';
+                    ctx.fillRect(menuX + 10, menuY + 90, 140, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.fillText(`减速塔 (${SLOW_TOWER_COST})`, menuX + 80, menuY + 110);
+                    
+                    // 绘制炮塔选项
+                    ctx.fillStyle = gold >= CANNON_TOWER_COST ? '#ff9800' : '#999';
+                    ctx.fillRect(menuX + 10, menuY + 130, 140, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.fillText(`炮塔 (${CANNON_TOWER_COST})`, menuX + 80, menuY + 150);
+                    
+                    // 显示悬停的塔的攻击范围
+                    if (hoveredBuildOption === 0) {
+                        // 箭塔范围
+                        ctx.beginPath();
+                        ctx.arc(pos.x, pos.y, TOWER_RANGE, 0, Math.PI * 2);
+                        ctx.fillStyle = 'rgba(0, 255, 0, 0.2)';
+                        ctx.fill();
+                    } else if (hoveredBuildOption === 1) {
+                        // 放空塔范围
+                        ctx.beginPath();
+                        ctx.arc(pos.x, pos.y, 250, 0, Math.PI * 2);
+                        ctx.fillStyle = 'rgba(156, 39, 176, 0.2)';
+                        ctx.fill();
+                    } else if (hoveredBuildOption === 2) {
+                        // 减速塔范围
+                        ctx.beginPath();
+                        ctx.arc(pos.x, pos.y, SLOW_TOWER_RANGE, 0, Math.PI * 2);
+                        ctx.fillStyle = 'rgba(0, 255, 255, 0.2)';
+                        ctx.fill();
+                    } else if (hoveredBuildOption === 3) {
+                        // 炮塔范围
+                        ctx.beginPath();
+                        ctx.arc(pos.x, pos.y, CANNON_TOWER_RANGE, 0, Math.PI * 2);
+                        ctx.fillStyle = 'rgba(255, 165, 0, 0.2)';
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // 绘制金矿脉
+            // 计算闪烁效果
+            const time = Date.now() / 1000;
+            const alpha = 0.7 + Math.sin(time * 2) * 0.2;
+            
+            // 绘制两个金矿脉
+            for (let i = 0; i < mines.length; i++) {
+                const mine = mines[i];
+                
+                // 绘制金矿脉矩形
+                if (mine.activated) {
+                    ctx.fillStyle = `rgba(255, 215, 0, ${alpha})`;
+                } else {
+                    ctx.fillStyle = 'rgba(200, 200, 200, 0.5)';
+                }
+                ctx.fillRect(mine.x - mine.width / 2, mine.y - mine.height / 2, mine.width, mine.height);
+                
+                // 绘制边框
+                ctx.strokeStyle = '#ffd700';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(mine.x - mine.width / 2, mine.y - mine.height / 2, mine.width, mine.height);
+                
+                // 显示状态文字
+                ctx.fillStyle = '#000';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(`剩余${mine.remainingWaves}波`, mine.x, mine.y - 40);
+                ctx.fillText(`矿金: ${mine.storedGold}G`, mine.x, mine.y - 20);
+                
+                // 计算菜单位置
+                const menuX = mine.x + 40;
+                const menuY = mine.y - 50;
+                
+                // 绘制投资菜单
+                if (mine.showMenu) {
+                    // 绘制菜单背景
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                    ctx.fillRect(menuX, menuY, 150, 180);
+                    
+                    // 显示当前状态
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '12px Arial';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(`库存金币: ${mine.storedGold}G`, menuX + 10, menuY + 20);
+                    ctx.fillText(`剩余收益: ${mine.remainingWaves}波`, menuX + 10, menuY + 40);
+                    
+                    // 绘制投资按钮
+                    const canInvest = gold >= 100 && mine.remainingWaves < 10;
+                    ctx.fillStyle = canInvest ? '#4CAF50' : '#999';
+                    ctx.fillRect(menuX + 10, menuY + 60, 130, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '14px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('投资100G', menuX + 75, menuY + 80);
+                    
+                    // 绘制详情按钮
+                    ctx.fillStyle = '#2196F3';
+                    ctx.fillRect(menuX + 10, menuY + 100, 130, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.fillText('详情', menuX + 75, menuY + 120);
+                    
+                    // 绘制关闭按钮
+                    ctx.fillStyle = '#f44336';
+                    ctx.fillRect(menuX + 10, menuY + 140, 130, 30);
+                    ctx.fillStyle = '#fff';
+                    ctx.fillText('关闭', menuX + 75, menuY + 160);
+                }
+                
+                // 显示详情信息
+                if (mine.showDetails) {
+                    const detailsX = menuX + 160;
+                    const detailsY = menuY;
+                    
+                    // 绘制详情背景
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                    ctx.fillRect(detailsX, detailsY, 200, 180);
+                    
+                    // 显示详情内容
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '12px Arial';
+                    ctx.textAlign = 'left';
+                    ctx.fillText('金矿能力：', detailsX + 10, detailsY + 20);
+                    ctx.fillText('1. 投资100G激活金矿，获得450矿金', detailsX + 10, detailsY + 40);
+                    ctx.fillText('2. 每波结束后从矿金中扣除150作为金币', detailsX + 10, detailsY + 60);
+                    ctx.fillText('3. 每升级一次投资100G，增加450矿金', detailsX + 10, detailsY + 80);
+                    ctx.fillText('4. 盗窃者会偷取10%的矿金', detailsX + 10, detailsY + 100);
+                    ctx.fillText('5. 矿金每回合不归零', detailsX + 10, detailsY + 120);
+                    ctx.fillText('6. 初始获得3波收益，最多累计10波', detailsX + 10, detailsY + 140);
+                    
+                    // 绘制关闭详情按钮
+                    ctx.fillStyle = '#999';
+                    ctx.fillRect(detailsX + 10, detailsY + 150, 180, 20);
+                    ctx.fillStyle = '#fff';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('关闭详情', detailsX + 100, detailsY + 165);
+                }
+            }
+            
+            // 绘制游戏状态
+            if (gameState === 'victory') {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+                ctx.fillStyle = '#ffd700';
+                ctx.font = '72px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('胜利！', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
+            } else if (gameState === 'gameOver') {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+                ctx.fillStyle = '#ff0000';
+                ctx.font = '72px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('游戏失败', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
+            }
+        }
+
+        // 更新游戏
+        function updateGame() {
+            if (gameState !== 'playing') return;
+
+            const now = Date.now();
+            
+            // 更新游戏时间
+            gameTime = now - gameStartTime;
+
+            // 处理倒计时
+            if (countdown > 0) {
+                countdown -= 16; // 约60fps
+                if (countdown <= 0) {
+                    waveStartTime = now;
+                    lastEnemySpawn = now;
+                }
+            } else {
+                // 生成敌人
+                if (countdown <= 0) {
+                    const waveDesign = WAVE_DESIGNS[currentWave];
+                    let totalEnemies = 0;
+                    for (const design of waveDesign) {
+                        totalEnemies += Math.round(design.count * enemyCountMultiplier);
+                    }
+                    
+                    const adjustedSpawnInterval = ENEMY_SPAWN_INTERVAL * spawnIntervalMultiplier;
+                    
+                    if (enemiesSpawned < totalEnemies && now - lastEnemySpawn >= adjustedSpawnInterval) {
+                        // 确定要生成的敌人类型
+                        let enemyType = 'normal';
+                        let spawnedCount = 0;
+                        
+                        for (const design of waveDesign) {
+                            const adjustedCount = Math.round(design.count * enemyCountMultiplier);
+                            spawnedCount += adjustedCount;
+                            if (enemiesSpawned < spawnedCount) {
+                                enemyType = design.type;
+                                break;
+                            }
+                        }
+                        
+                        // 第一波：从下方出生点出兵，进入上方基地
+                        if (currentWave === 0) {
+                            // 只从下方出生点出兵，进入上方基地
+                            enemies.push(new Enemy(enemyType, 'upper', 'lower'));
+                        }
+                        // 第4波和第8波从两个出生点同时出兵
+                        else if ([3, 7].includes(currentWave)) { // 数组索引从0开始，所以第4波是索引3，第8波是索引7
+                            // 从下方出生点出兵，进入上方基地
+                            enemies.push(new Enemy(enemyType, 'upper', 'lower'));
+                            // 从上方出生点出兵，进入上方基地
+                            enemies.push(new Enemy(enemyType, 'upper', 'upper'));
+                        } else {
+                            // 只从下方出生点出兵，进入下方基地
+                            enemies.push(new Enemy(enemyType, 'lower', 'lower'));
+                        }
+                        enemiesSpawned++;
+                        lastEnemySpawn = now;
+                    }
+                }
+            }
+
+
+
+            // 更新敌人
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const enemy = enemies[i];
+                
+                // 盗窃者逻辑将在到达金矿时处理
+                
+                if (enemy.update()) {
+                    // 检查敌人是否死亡（不是到达基地）
+                    if (enemy.health <= 0) {
+                        totalKills++;
+                    }
+                    enemies.splice(i, 1);
+                }
+            }
+
+            // 更新塔
+            for (const tower of towers) {
+                tower.update();
+            }
+
+            // 更新子弹
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                if (bullets[i].update()) {
+                    bullets.splice(i, 1);
+                }
+            }
+
+            // 检查波次是否完成
+            if (enemies.length === 0 && countdown <= 0) {
+                const waveDesign = WAVE_DESIGNS[currentWave];
+                let totalEnemies = 0;
+                for (const design of waveDesign) {
+                    totalEnemies += Math.round(design.count * enemyCountMultiplier);
+                }
+                
+                // 第4波和第8波敌人数量翻倍（因为从两个出生点出兵）
+                if ([3, 7].includes(currentWave)) {
+                    totalEnemies *= 2;
+                }
+                
+                if (enemiesSpawned >= totalEnemies) {
+                    // 处理金矿脉收益
+                    for (let i = 0; i < mines.length; i++) {
+                        const mine = mines[i];
+                        if (mine.activated && mine.remainingWaves > 0) {
+                            const waveIncome = Math.min(150, mine.storedGold); // 每波从矿金中扣除150
+                            gold += waveIncome;
+                            mine.remainingWaves--;
+                            mine.storedGold = Math.max(0, mine.storedGold - waveIncome);
+                            
+                            if (mine.remainingWaves === 0 || mine.storedGold === 0) {
+                                mine.activated = false;
+                                // 矿金每回合不归零，即使剩余次数为0也保留库存
+                            }
+                        }
+                    }
+                    updateUI();
+                    
+                    currentWave++;
+                    if (currentWave >= WAVE_COUNT) {
+                        gameState = 'victory';
+                    } else {
+                        // 计算下一波敌人数量
+                        let nextWaveEnemies = 0;
+                        for (const design of WAVE_DESIGNS[currentWave]) {
+                            nextWaveEnemies += Math.round(design.count * enemyCountMultiplier);
+                        }
+                        // 第4波和第8波敌人数量翻倍
+                        if ([3, 7].includes(currentWave)) {
+                            nextWaveEnemies *= 2;
+                        }
+                        enemiesRemaining = nextWaveEnemies;
+                        enemiesSpawned = 0;
+                        countdown = WAVE_INTERVAL_TIME; // 使用40秒的间隔时间
+                        
+                        // 随机选择本波敌人走的路径
+                        currentPath = Math.random() > 0.5 ? 'upper' : 'lower';
+                    }
+                }
+            }
+
+            // 检查游戏是否结束
+            if (baseHealth <= 0) {
+                gameState = 'gameOver';
+            }
+
+            updateUI();
+        }
+
+        // 游戏循环
+        function gameLoop() {
+            if (!isPaused) {
+                updateGame();
+            }
+            drawGame();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 处理鼠标移动事件
+        function handleMouseMove(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = CANVAS_WIDTH / rect.width;
+            const scaleY = CANVAS_HEIGHT / rect.height;
+            mouseX = (e.clientX - rect.left) * scaleX;
+            mouseY = (e.clientY - rect.top) * scaleY;
+
+            // 检查是否悬停在塔上
+            hoveredTower = -1;
+            for (let i = 0; i < towers.length; i++) {
+                const tower = towers[i];
+                if (Math.abs(mouseX - tower.x) <= 15 && Math.abs(mouseY - tower.y) <= 15) {
+                    hoveredTower = i;
+                    break;
+                }
+            }
+
+            // 检查是否悬停在空的放置位置上
+            if (hoveredTower === -1) {
+                hoveredPosition = -1;
+                for (let i = 0; i < towerPositions.length; i++) {
+                    const pos = towerPositions[i];
+                    if (!pos.occupied && pos.type === 'tower') {
+                        // 防御塔位置 - 40*40px
+                        if (mouseX >= pos.x - 20 && mouseX <= pos.x + 20 && 
+                            mouseY >= pos.y - 20 && mouseY <= pos.y + 20) {
+                            hoveredPosition = i;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                hoveredPosition = -1;
+            }
+
+            // 检查是否悬停在建造选项上
+            hoveredBuildOption = -1;
+            if (selectedPosition !== -1) {
+                const pos = towerPositions[selectedPosition];
+                if (pos.type === 'tower') {
+                    const menuX = pos.x + 30;
+                    const menuY = pos.y - 120;
+                    
+                    // 检查箭塔选项
+                    if (mouseX >= menuX + 10 && mouseX <= menuX + 150 && 
+                        mouseY >= menuY + 10 && mouseY <= menuY + 40) {
+                        hoveredBuildOption = 0;
+                    }
+                    // 检查放空塔选项
+                    else if (mouseX >= menuX + 10 && mouseX <= menuX + 150 && 
+                             mouseY >= menuY + 50 && mouseY <= menuY + 80) {
+                        hoveredBuildOption = 1;
+                    }
+                    // 检查减速塔选项
+                    else if (mouseX >= menuX + 10 && mouseX <= menuX + 150 && 
+                             mouseY >= menuY + 90 && mouseY <= menuY + 120) {
+                        hoveredBuildOption = 2;
+                    }
+                    // 检查炮塔选项
+                    else if (mouseX >= menuX + 10 && mouseX <= menuX + 150 && 
+                             mouseY >= menuY + 130 && mouseY <= menuY + 160) {
+                        hoveredBuildOption = 3;
+                    }
+                }
+            }
+            
+            // 检查是否悬停在金矿脉上
+            hoveredMine = false;
+            for (let i = 0; i < mines.length; i++) {
+                const mine = mines[i];
+                if (mouseX >= mine.x - mine.width / 2 && mouseX <= mine.x + mine.width / 2 && 
+                    mouseY >= mine.y - mine.height / 2 && mouseY <= mine.y + mine.height / 2) {
+                    hoveredMine = true;
+                    break;
+                }
+            }
+        }
+
+        // 处理点击事件
+        function handleClick(e) {
+            if (gameState !== 'playing') return;
+
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = CANVAS_WIDTH / rect.width;
+            const scaleY = CANVAS_HEIGHT / rect.height;
+            const x = (e.clientX - rect.left) * scaleX;
+            const y = (e.clientY - rect.top) * scaleY;
+
+            // 检查是否点击在塔选择菜单上
+            if (selectedTower !== -1) {
+                const tower = towers[selectedTower];
+                const menuX = tower.x + 50;
+                const menuY = tower.y - 50;
+                
+                // 检查是否点击升级按钮
+                if (x >= menuX + 10 && x <= menuX + 110 && y >= menuY + 10 && y <= menuY + 40) {
+                    tower.upgrade();
+                    return;
+                }
+                
+                // 检查是否点击卖出按钮
+                if (x >= menuX + 10 && x <= menuX + 110 && y >= menuY + 50 && y <= menuY + 80) {
+                    // 找到塔对应的位置并标记为未占用
+                    for (let i = 0; i < towerPositions.length; i++) {
+                        const pos = towerPositions[i];
+                        if (pos.x === tower.x && pos.y === tower.y) {
+                            pos.occupied = false;
+                            break;
+                        }
+                    }
+                    // 移除塔并添加金币（卖出价格为总消费的80%）
+                    const sellPrice = Math.round(tower.totalCost * 0.8);
+                    towers.splice(selectedTower, 1);
+                    gold += sellPrice;
+                    selectedTower = -1;
+                    updateUI();
+                    return;
+                }
+            }
+
+            // 检查是否点击在建造选项菜单上
+            if (selectedPosition !== -1) {
+                const pos = towerPositions[selectedPosition];
+                if (pos.type === 'tower') {
+                    const menuX = pos.x + 30;
+                    const menuY = pos.y - 120;
+                    
+                    // 检查是否点击箭塔选项
+                    if (x >= menuX + 10 && x <= menuX + 150 && y >= menuY + 10 && y <= menuY + 40) {
+                        if (gold >= TOWER_COST) {
+                            const newTower = new Tower(pos.x, pos.y);
+                            newTower.positionIndex = selectedPosition;
+                            towers.push(newTower);
+                            totalTowers++;
+                            pos.occupied = true;
+                            gold -= TOWER_COST;
+                            selectedPosition = -1;
+                            updateUI();
+                        }
+                        return;
+                    }
+                    
+                    // 检查是否点击放空塔选项
+                    if (x >= menuX + 10 && x <= menuX + 150 && y >= menuY + 50 && y <= menuY + 80) {
+                        if (gold >= 80) {
+                            const newTower = new AntiAirTower(pos.x, pos.y);
+                            newTower.positionIndex = selectedPosition;
+                            towers.push(newTower);
+                            totalTowers++;
+                            pos.occupied = true;
+                            gold -= 80;
+                            selectedPosition = -1;
+                            updateUI();
+                        }
+                        return;
+                    }
+                    
+                    // 检查是否点击减速塔选项
+                    if (x >= menuX + 10 && x <= menuX + 150 && y >= menuY + 90 && y <= menuY + 120) {
+                        if (gold >= SLOW_TOWER_COST) {
+                            const newTower = new SlowTower(pos.x, pos.y);
+                            newTower.positionIndex = selectedPosition;
+                            towers.push(newTower);
+                            totalTowers++;
+                            pos.occupied = true;
+                            gold -= SLOW_TOWER_COST;
+                            selectedPosition = -1;
+                            updateUI();
+                        }
+                        return;
+                    }
+                    
+                    // 检查是否点击炮塔选项
+                    if (x >= menuX + 10 && x <= menuX + 150 && y >= menuY + 130 && y <= menuY + 160) {
+                        if (gold >= CANNON_TOWER_COST) {
+                            const newTower = new CannonTower(pos.x, pos.y);
+                            newTower.positionIndex = selectedPosition;
+                            towers.push(newTower);
+                            totalTowers++;
+                            pos.occupied = true;
+                            gold -= CANNON_TOWER_COST;
+                            selectedPosition = -1;
+                            updateUI();
+                        }
+                        return;
+                    }
+                }
+            }
+
+            // 检查是否点击在塔上
+            for (let i = 0; i < towers.length; i++) {
+                const tower = towers[i];
+                if (Math.abs(x - tower.x) <= 15 && Math.abs(y - tower.y) <= 15) {
+                    selectedTower = (selectedTower === i) ? -1 : i;
+                    selectedPosition = -1;
+                    return;
+                }
+            }
+
+            // 检查是否点击在放置位置
+            for (let i = 0; i < towerPositions.length; i++) {
+                const pos = towerPositions[i];
+                if (!pos.occupied) {
+                    if (pos.type === 'tower') {
+                        // 防御塔位置 - 40*40px
+                        if (x >= pos.x - 20 && x <= pos.x + 20 && 
+                            y >= pos.y - 20 && y <= pos.y + 20) {
+                            selectedPosition = i;
+                            selectedTower = -1;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 检查是否点击在金矿脉上
+            for (let i = 0; i < mines.length; i++) {
+                const mine = mines[i];
+                if (x >= mine.x - mine.width / 2 && x <= mine.x + mine.width / 2 && 
+                    y >= mine.y - mine.height / 2 && y <= mine.y + mine.height / 2) {
+                    // 关闭其他金矿的菜单
+                    for (let j = 0; j < mines.length; j++) {
+                        if (j !== i) {
+                            mines[j].showMenu = false;
+                        }
+                    }
+                    mine.showMenu = !mine.showMenu;
+                    selectedTower = -1;
+                    selectedPosition = -1;
+                    return;
+                }
+            }
+            
+            // 检查是否点击在金矿脉投资菜单上
+            for (let i = 0; i < mines.length; i++) {
+                const mine = mines[i];
+                if (mine.showMenu) {
+                    const menuX = mine.x + 40;
+                    const menuY = mine.y - 50;
+                    
+                    // 检查是否点击投资按钮
+                    if (x >= menuX + 10 && x <= menuX + 140 && y >= menuY + 60 && y <= menuY + 90) {
+                        const canInvest = gold >= 100 && mine.remainingWaves < 10;
+                        if (canInvest) {
+                            gold -= 100;
+                            if (!mine.activated) {
+                                mine.activated = true;
+                                mine.remainingWaves = 3;
+                                mine.storedGold = 450; // 3波 × 150 = 450
+                            } else {
+                                mine.remainingWaves = Math.min(mine.remainingWaves + 3, 10);
+                                mine.storedGold += 450; // 每升级一次增加3波 × 150 = 450
+                            }
+                            updateUI();
+                        }
+                        return;
+                    }
+                    
+                    // 检查是否点击详情按钮
+                    if (x >= menuX + 10 && x <= menuX + 140 && y >= menuY + 100 && y <= menuY + 130) {
+                        // 显示金矿详情面板
+                        mine.showDetails = true;
+                        return;
+                    }
+                    
+                    // 检查是否点击关闭详情按钮
+                    if (mine.showDetails) {
+                        const detailsX = menuX + 160;
+                        const detailsY = menuY;
+                        if (x >= detailsX + 10 && x <= detailsX + 190 && y >= detailsY + 150 && y <= detailsY + 170) {
+                            mine.showDetails = false;
+                            return;
+                        }
+                    }
+                    
+                    // 检查是否点击关闭按钮
+                    if (x >= menuX + 10 && x <= menuX + 140 && y >= menuY + 140 && y <= menuY + 170) {
+                        mine.showMenu = false;
+                        mine.showDetails = false; // 关闭菜单时同时关闭详情面板
+                        return;
+                    }
+                }
+            }
+            
+            // 点击空白处取消选择
+            selectedTower = -1;
+            selectedPosition = -1;
+        }
+
+        // 初始化
+        window.onload = function() {
+            // 初始化画布和上下文
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+
+            // 加载道路图案
+            roadPattern = new Image();
+            roadPattern.src = '3f73c79e-e16a-496c-b2c5-4227246206f0.jpg';
+
+            // 绑定点击事件
+            canvas.addEventListener('click', handleClick);
+            // 绑定鼠标移动事件
+            canvas.addEventListener('mousemove', handleMouseMove);
+
+            // 绑定重新开始按钮
+            document.getElementById('restart-btn').addEventListener('click', function() {
+                // 显示难度选择菜单
+                document.getElementById('difficulty-menu').style.display = 'flex';
+            });
+            // 绑定提前开启下一回合按钮
+            document.getElementById('next-wave-btn').addEventListener('click', function() {
+                if (gameState === 'playing' && countdown > 0) {
+                    countdown = 0;
+                }
+            });
+            // 绑定雷电技能按钮
+            document.getElementById('lightning-btn').addEventListener('click', function() {
+                const now = Date.now();
+                if (gameState === 'playing' && !isPaused && gold >= LIGHTNING_COST && now - lightningCooldown >= SKILL_COOLDOWN) {
+                    // 对所有敌人造成2点伤害
+                    for (const enemy of enemies) {
+                        enemy.health -= 2;
+                    }
+                    gold -= LIGHTNING_COST;
+                    lightningCooldown = now;
+                    updateUI();
+                }
+            });
+            // 绑定冰冻技能按钮
+            document.getElementById('freeze-btn').addEventListener('click', function() {
+                const now = Date.now();
+                if (gameState === 'playing' && !isPaused && gold >= FREEZE_COST && now - freezeCooldown >= SKILL_COOLDOWN) {
+                    // 冻结所有敌人3秒
+                    for (const enemy of enemies) {
+                        enemy.freeze();
+                    }
+                    gold -= FREEZE_COST;
+                    freezeCooldown = now;
+                    updateUI();
+                }
+            });
+            
+            // 绑定暂停按钮
+            document.getElementById('pause-btn').addEventListener('click', function() {
+                if (gameState === 'playing') {
+                    isPaused = !isPaused;
+                    document.getElementById('pause-btn').textContent = isPaused ? '继续' : '暂停';
+                }
+            });
+            
+            // 绑定主菜单按钮
+            document.getElementById('menu-btn').addEventListener('click', function() {
+                if (gameState === 'playing') {
+                    document.getElementById('main-menu').style.display = 'flex';
+                    isPaused = true;
+                    document.getElementById('pause-btn').textContent = '继续';
+                }
+            });
+            
+            // 绑定主菜单中的继续按钮
+            document.getElementById('resume-btn').addEventListener('click', function() {
+                document.getElementById('main-menu').style.display = 'none';
+                isPaused = false;
+                document.getElementById('pause-btn').textContent = '暂停';
+            });
+            
+            // 绑定主菜单中的重新开始按钮
+            document.getElementById('restart-menu-btn').addEventListener('click', function() {
+                document.getElementById('main-menu').style.display = 'none';
+                // 显示难度选择菜单
+                document.getElementById('difficulty-menu').style.display = 'flex';
+            });
+            
+            // 绑定音量滑块
+            document.getElementById('volume-slider').addEventListener('input', function() {
+                // 这里可以添加音量调节逻辑
+                console.log('音量调整为:', this.value);
+            });
+            
+            // 绑定难度选择按钮
+            document.getElementById('easy-btn').addEventListener('click', function() {
+                difficulty = 'easy';
+                healthMultiplier = 0.8; // 敌人血量80%
+                spawnIntervalMultiplier = 0.8; // 生成间隔0.4秒
+                enemyCountMultiplier = 1.0; // 敌人数量不变
+                document.getElementById('difficulty-menu').style.display = 'none';
+                initGame();
+                gameLoop();
+            });
+            
+            document.getElementById('normal-btn').addEventListener('click', function() {
+                difficulty = 'normal';
+                healthMultiplier = 1.0; // 敌人血量不变
+                spawnIntervalMultiplier = 1.0; // 生成间隔0.5秒
+                enemyCountMultiplier = 1.0; // 敌人数量不变
+                document.getElementById('difficulty-menu').style.display = 'none';
+                initGame();
+                gameLoop();
+            });
+            
+            document.getElementById('hard-btn').addEventListener('click', function() {
+                difficulty = 'hard';
+                healthMultiplier = 1.2; // 敌人血量120%
+                spawnIntervalMultiplier = 1.2; // 生成间隔0.6秒
+                enemyCountMultiplier = 1.2; // 敌人数量增加20%
+                document.getElementById('difficulty-menu').style.display = 'none';
+                initGame();
+                gameLoop();
+            });
+
+            // 显示难度选择菜单，等待用户选择
+        };
+    </script>
+</body>
+</html>
